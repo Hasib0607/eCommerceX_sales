@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/assets/faveicon-AsD31ic0.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ebitans-whatsapp-frontend</title>
+    <script type="module" crossorigin src="/assets/index-BG0YhoCW.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-2_h2h7Rx.css">
+    <style>
+      .sales-engine-control { align-items: center; display: inline-flex; gap: 8px; }
+      .sales-engine-control-label { color: #6d5948; font-size: 12px; font-weight: 700; }
+      .sales-engine-control-status { min-width: 44px; text-align: left; }
+      .sales-engine-control .toggle { padding: 7px 9px; }
+      .sales-engine-control .toggle-track { flex: none; }
+      .sales-v2-tracking-panel {
+        background: #fffcf9f5;
+        border: 1px solid #5c3f280f;
+        border-radius: 22px;
+        box-shadow: 0 10px 24px #6348310d;
+        display: grid;
+        gap: 12px;
+        margin-bottom: 18px;
+        padding: 18px;
+      }
+      .sales-v2-tracking-panel h3 { margin: 0; }
+      .sales-v2-tracking-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .sales-v2-tracking-metric {
+        background: #ffffffb8;
+        border: 1px solid #614b3b14;
+        border-radius: 16px;
+        padding: 12px;
+      }
+      .sales-v2-tracking-metric span {
+        color: #7e6b5d;
+        display: block;
+        font-size: 12px;
+      }
+      .sales-v2-tracking-metric strong {
+        color: #231d1b;
+        display: block;
+        font-size: 20px;
+        margin-top: 4px;
+      }
+      .sales-v2-tracking-list { display: grid; gap: 8px; }
+      .sales-v2-tracking-row {
+        align-items: center;
+        background: #ffffffa8;
+        border: 1px solid #5c3f280f;
+        border-radius: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 12px;
+      }
+      .sales-v2-tracking-copy {
+        color: #766557;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .wa-tenant-control {
+        background: #fffcf9f5;
+        border: 1px solid #5c3f280f;
+        border-radius: 22px;
+        box-shadow: 0 10px 24px #6348310d;
+        display: grid;
+        gap: 12px;
+        margin: 0 0 18px;
+        padding: 18px;
+      }
+      .wa-tenant-control h3 { margin: 0; }
+      .wa-tenant-control p { color: #6d5948; margin: 0; }
+      .wa-tenant-control-row { display: flex; flex-wrap: wrap; gap: 10px; }
+      .wa-tenant-control input {
+        background: #fffaf5;
+        border: 1px solid rgba(109, 89, 72, 0.16);
+        border-radius: 14px;
+        flex: 1 1 260px;
+        min-height: 42px;
+        padding: 0 14px;
+      }
+      .wa-tenant-control button {
+        background: #1f9f72;
+        border: 0;
+        border-radius: 14px;
+        color: #fff;
+        cursor: pointer;
+        font-weight: 800;
+        min-height: 42px;
+        padding: 0 18px;
+      }
+      .wa-tenant-control-status { color: #6d5948; font-size: 12px; }
+      @media (width <= 720px) {
+        .sales-engine-control-label { display: none; }
+        .sales-engine-control-status { min-width: 38px; }
+        .sales-v2-tracking-grid { grid-template-columns: 1fr 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (() => {
+        const API_BASES = [
+          window.location.origin.replace(/\/$/, ""),
+          `${window.location.origin.replace(/\/$/, "")}/api`,
+          "https://admin.ebitans.com/api",
+        ];
+        const CONTROL_ID = "sales-engine-control";
+        let activeEngine = "legacy";
+        let saving = false;
+
+        const authToken = () => {
+          const keys = ["admin_api_token", "ADMIN_API_TOKEN", "adminToken", "admin_token"];
+          for (const store of [window.localStorage, window.sessionStorage]) {
+            try {
+              for (const key of keys) {
+                const value = store?.getItem?.(key);
+                if (value) return value;
+              }
+            } catch (_) {}
+          }
+          const match = document.cookie.match(/(?:^|;\s*)(?:admin_api_token|ADMIN_API_TOKEN)=([^;]+)/);
+          return match ? decodeURIComponent(match[1]) : "";
+        };
+
+        const buildHeaders = () => {
+          const headers = {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          };
+          const token = authToken();
+          if (token) headers["X-Admin-Token"] = token;
+          return headers;
+        };
+
+        const request = async (method, body) => {
+          let lastError = null;
+          for (const base of API_BASES) {
+            try {
+              const response = await fetch(`${base}/sales/reply-engine`, {
+                method,
+                credentials: "include",
+                headers: buildHeaders(),
+                body: body ? JSON.stringify(body) : undefined,
+              });
+              const text = await response.text();
+              const payload = text ? JSON.parse(text) : {};
+              if (!response.ok || !payload.success) {
+                throw new Error(payload.error || `Reply flow setting failed (${response.status})`);
+              }
+              return payload;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+          throw new Error(lastError?.message || "Reply flow setting could not be saved");
+        };
+
+        const render = (control, message = "") => {
+          const button = control.querySelector("button");
+          const track = control.querySelector(".toggle-track");
+          const status = control.querySelector(".sales-engine-control-status");
+          const isV2 = activeEngine === "v2";
+          button.disabled = saving;
+          button.setAttribute("aria-checked", String(isV2));
+          button.title = message || `Sales reply flow: ${isV2 ? "V2" : "Legacy"}`;
+          track.classList.toggle("is-on", isV2);
+          status.textContent = saving ? "Saving" : (isV2 ? "V2" : "Legacy");
+        };
+
+        const mount = async () => {
+          if (window.location.pathname !== "/dashboard") return;
+          if (document.getElementById(CONTROL_ID)) return;
+          const actions = document.querySelector(".app-header-actions");
+          if (!actions) return;
+
+          const control = document.createElement("div");
+          control.id = CONTROL_ID;
+          control.className = "sales-engine-control";
+          control.innerHTML = `
+            <span class="sales-engine-control-label">Reply Flow</span>
+            <button class="toggle" type="button" role="switch" aria-checked="false">
+              <span class="toggle-track"></span>
+              <span class="sales-engine-control-status">Legacy</span>
+            </button>
+          `;
+          actions.prepend(control);
+          render(control, "Loading reply flow setting");
+
+          control.querySelector("button").addEventListener("click", async () => {
+            if (saving) return;
+            const previous = activeEngine;
+            activeEngine = previous === "v2" ? "legacy" : "v2";
+            saving = true;
+            render(control);
+            try {
+              const payload = await request("POST", { engine: activeEngine });
+              activeEngine = payload.active_engine;
+              render(control, "Reply flow setting saved");
+            } catch (error) {
+              activeEngine = previous;
+              render(control, error.message);
+            } finally {
+              saving = false;
+              render(control);
+            }
+          });
+
+          try {
+            const payload = await request("GET");
+            activeEngine = payload.active_engine;
+          } catch (error) {
+            render(control, error.message);
+          } finally {
+            render(control);
+          }
+        };
+
+        const observer = new MutationObserver(mount);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+        window.addEventListener("popstate", mount);
+        mount();
+      })();
+    </script>
+    <script>
+      (() => {
+        const API_BASES = [
+          window.location.origin.replace(/\/$/, ""),
+          `${window.location.origin.replace(/\/$/, "")}/api`,
+          "https://admin.ebitans.com/api",
+        ];
+        const CONTROL_ID = "wa-tenant-control";
+        const authToken = () => {
+          const keys = ["admin_api_token", "ADMIN_API_TOKEN", "adminToken", "admin_token"];
+          for (const store of [window.localStorage, window.sessionStorage]) {
+            try {
+              for (const key of keys) {
+                const value = store?.getItem?.(key);
+                if (value) return value;
+              }
+            } catch (_) {}
+          }
+          const match = document.cookie.match(/(?:^|;\s*)(?:admin_api_token|ADMIN_API_TOKEN)=([^;]+)/);
+          return match ? decodeURIComponent(match[1]) : "";
+        };
+        const buildHeaders = () => {
+          const headers = { Accept: "application/json", "Content-Type": "application/json" };
+          const token = authToken();
+          if (token) headers["X-Admin-Token"] = token;
+          return headers;
+        };
+        const requestTenant = async (method, body) => {
+          let lastError = null;
+          for (const base of API_BASES) {
+            try {
+              const response = await fetch(`${base}/whatsapp-gateway/tenant`, {
+                method,
+                credentials: "include",
+                headers: buildHeaders(),
+                body: body ? JSON.stringify(body) : undefined,
+              });
+              const text = await response.text();
+              const payload = text ? JSON.parse(text) : {};
+              if (!response.ok || !payload.success) {
+                throw new Error(payload.error || `Tenant setting failed (${response.status})`);
+              }
+              return payload;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+          throw new Error(lastError?.message || "Tenant setting could not be saved");
+        };
+        const mount = async () => {
+          if (window.location.pathname !== "/whatsapp-connect") return;
+          if (document.getElementById(CONTROL_ID)) return;
+          const root = document.querySelector("main") || document.querySelector(".app-main") || document.getElementById("root");
+          if (!root) return;
+          const control = document.createElement("section");
+          control.id = CONTROL_ID;
+          control.className = "wa-tenant-control";
+          control.innerHTML = `
+            <h3>WhatsApp Gateway Tenant</h3>
+            <p>এই project-এর নিজস্ব tenant ID দিন। Same tenant ID দুই project-এ use করবেন না। Missing tenant হলে outbound send block থাকবে।</p>
+            <div class="wa-tenant-control-row">
+              <input type="text" placeholder="e.g. project-b-72" aria-label="WhatsApp gateway tenant ID" />
+              <button type="button">Save tenant</button>
+            </div>
+            <div class="wa-tenant-control-status">Loading tenant setting...</div>
+          `;
+          root.prepend(control);
+          const input = control.querySelector("input");
+          const button = control.querySelector("button");
+          const status = control.querySelector(".wa-tenant-control-status");
+          const setStatus = (message) => { status.textContent = message; };
+          button.addEventListener("click", async () => {
+            const tenantId = input.value.trim();
+            if (!tenantId) {
+              setStatus("Tenant ID required.");
+              return;
+            }
+            button.disabled = true;
+            setStatus("Saving tenant...");
+            try {
+              const payload = await requestTenant("POST", { tenantId });
+              input.value = payload.tenant_id || tenantId;
+              setStatus(`Saved. Setting key: ${payload.setting_key || ""}`);
+            } catch (error) {
+              setStatus(error.message);
+            } finally {
+              button.disabled = false;
+            }
+          });
+          try {
+            const payload = await requestTenant("GET");
+            input.value = payload.tenant_id || "";
+            setStatus(payload.tenant_id ? `Saved. Setting key: ${payload.setting_key || ""}` : "No tenant saved yet. Outbound send will be blocked.");
+          } catch (error) {
+            setStatus(error.message);
+          }
+        };
+        const observer = new MutationObserver(mount);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+        window.addEventListener("popstate", mount);
+        mount();
+      })();
+    </script>
+    <script>
+      (() => {
+        const API_BASES = [
+          window.location.origin.replace(/\/$/, ""),
+          `${window.location.origin.replace(/\/$/, "")}/api`,
+          "https://admin.ebitans.com/api",
+        ];
+        const DASHBOARD_ID = "sales-v2-tracking-dashboard";
+        const DETAIL_ID = "sales-v2-tracking-detail";
+        const authToken = () => {
+          const keys = ["admin_api_token", "ADMIN_API_TOKEN", "adminToken", "admin_token"];
+          for (const store of [window.localStorage, window.sessionStorage]) {
+            try {
+              for (const key of keys) {
+                const value = store?.getItem?.(key);
+                if (value) return value;
+              }
+            } catch (_) {}
+          }
+          const match = document.cookie.match(/(?:^|;\s*)(?:admin_api_token|ADMIN_API_TOKEN)=([^;]+)/);
+          return match ? decodeURIComponent(match[1]) : "";
+        };
+        const buildHeaders = () => {
+          const headers = { Accept: "application/json", "Content-Type": "application/json" };
+          const token = authToken();
+          if (token) headers["X-Admin-Token"] = token;
+          return headers;
+        };
+        const requestJson = async (path, options = {}) => {
+          let lastError = null;
+          for (const base of API_BASES) {
+            try {
+              const response = await fetch(`${base}${path}`, {
+                credentials: "include",
+                ...options,
+                headers: { ...buildHeaders(), ...(options.headers || {}) },
+              });
+              const text = await response.text();
+              const payload = text ? JSON.parse(text) : {};
+              if (!response.ok || !payload.success) throw new Error(payload.error || `Failed to load tracking data (${response.status})`);
+              return payload;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+          throw new Error(lastError?.message || "Failed to load tracking data");
+        };
+        const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+        })[ch]);
+        const label = (value) => String(value || "-").replace(/_/g, " ");
+        const badge = (value, type = "") => `<span class="badge ${type}">${esc(label(value))}</span>`;
+        const firstStack = () => document.querySelector(".page-stack") || document.querySelector(".page-wrap");
+
+        const renderDashboard = async () => {
+          const path = window.location.pathname;
+          if (path !== "/dashboard" && path !== "/leads") return;
+          if (document.getElementById(DASHBOARD_ID)) return;
+          const target = firstStack();
+          if (!target) return;
+          const panel = document.createElement("section");
+          panel.id = DASHBOARD_ID;
+          panel.className = "sales-v2-tracking-panel";
+          panel.innerHTML = `<h3>Sales V2 Tracking</h3><div class="sales-v2-tracking-copy">Loading WhatsApp list verification...</div>`;
+          target.prepend(panel);
+          try {
+            const payload = await requestJson("/sales/v2/customer-tracking/status");
+            const status = payload.status || {};
+            const recentEvents = Array.isArray(status.recent_events) ? status.recent_events.slice(0, 5) : [];
+            const recentStates = Array.isArray(status.recent_states) ? status.recent_states.slice(0, 5) : [];
+            panel.innerHTML = `
+              <div class="section-head" style="margin-bottom:0">
+                <div>
+                  <h3>Sales V2 Tracking</h3>
+                  <p>Live verification for WhatsApp Paid / Partial Paid lists and customer type tracking.</p>
+                </div>
+                ${badge(status.semantic_summary_enabled ? "semantic summary on" : "extractive summary", "is-dark")}
+              </div>
+              <div class="sales-v2-tracking-grid">
+                <div class="sales-v2-tracking-metric"><span>Lists</span><strong>${esc(status.active_lists || 0)}</strong></div>
+                <div class="sales-v2-tracking-metric"><span>Memberships</span><strong>${esc(status.active_memberships || 0)}</strong></div>
+                <div class="sales-v2-tracking-metric"><span>Tracked clients</span><strong>${esc(status.tracked_customers || 0)}</strong></div>
+                <div class="sales-v2-tracking-metric"><span>Raw inbound</span><strong>${esc(status.inbound_events || 0)}</strong></div>
+              </div>
+              <div class="sales-v2-tracking-copy">
+                Paid aliases: ${esc((status.paid_list_names || []).join(", ") || "-")}
+                <br />Partial aliases: ${esc((status.partial_paid_list_names || []).join(", ") || "-")}
+              </div>
+              <div class="sales-v2-tracking-list">
+                <strong>Recent list events</strong>
+                ${recentEvents.length ? recentEvents.map((event) => `
+                  <div class="sales-v2-tracking-row">
+                    ${badge(event.event_type)}
+                    ${badge(event.action || "-")}
+                    <span class="sales-v2-tracking-copy">${esc(event.list_name || event.external_list_id || "-")} • ${esc(event.session_id || event.chat_id || "-")} • ${esc(event.result_summary || "-")}</span>
+                  </div>
+                `).join("") : `<div class="prepared-note">No WhatsApp list event processed yet.</div>`}
+              </div>
+              <div class="sales-v2-tracking-list">
+                <strong>Recent customer states</strong>
+                ${recentStates.length ? recentStates.map((state) => `
+                  <div class="sales-v2-tracking-row">
+                    ${badge(state.user_type)}
+                    ${badge(state.payment_state)}
+                    <span class="sales-v2-tracking-copy">${esc(state.session_id)} • ${esc(state.classification_reason || "-")}</span>
+                  </div>
+                `).join("") : `<div class="prepared-note">No customer state tracked yet.</div>`}
+              </div>
+            `;
+          } catch (error) {
+            panel.innerHTML = `<h3>Sales V2 Tracking</h3><div class="prepared-note" style="color:#b42318">${esc(error.message)}</div>`;
+          }
+        };
+
+        const renderLeadDetail = async () => {
+          const match = window.location.pathname.match(/^\/leads\/([^/]+)$/);
+          if (!match) return;
+          if (document.getElementById(DETAIL_ID)) return;
+          const target = firstStack();
+          if (!target) return;
+          const sessionId = decodeURIComponent(match[1]);
+          const panel = document.createElement("section");
+          panel.id = DETAIL_ID;
+          panel.className = "sales-v2-tracking-panel";
+          panel.innerHTML = `<h3>Customer Tracking</h3><div class="sales-v2-tracking-copy">Loading...</div>`;
+          target.prepend(panel);
+          try {
+            const payload = await requestJson(`/sales/v2/customer-tracking/${encodeURIComponent(sessionId)}`);
+            const state = payload.customer_tracking || {};
+            panel.innerHTML = `
+              <div class="section-head" style="margin-bottom:0">
+                <div>
+                  <h3>Customer Tracking</h3>
+                  <p>Classification used by the new Sales V2 flow.</p>
+                </div>
+                ${badge(state.payment_state || "untracked", state.payment_state === "paid" ? "is-success" : "")}
+              </div>
+              <div class="badge-row">
+                ${badge(state.user_type || "untracked")}
+                ${badge(state.classification_reason || "no reason")}
+                ${badge(`messages ${state.inbound_message_count || 0}`)}
+                ${state.summary_date ? badge(state.summary_date) : ""}
+              </div>
+              <div class="prepared-note">${esc(state.rolling_summary || "No rolling summary yet.")}</div>
+            `;
+          } catch (error) {
+            panel.innerHTML = `<h3>Customer Tracking</h3><div class="prepared-note" style="color:#b42318">${esc(error.message)}</div>`;
+          }
+        };
+
+        const mountTrackingPanels = () => {
+          renderDashboard();
+          renderLeadDetail();
+        };
+        const observer = new MutationObserver(mountTrackingPanels);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+        window.addEventListener("popstate", mountTrackingPanels);
+        mountTrackingPanels();
+      })();
+    </script>
+  </body>
+</html>
