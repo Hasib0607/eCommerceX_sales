@@ -1,23 +1,61 @@
-# WhatsApp Sales Assistant (eCommerceX)
+# eCommerceX WhatsApp Sales Assistant
 
-This is an **eCommerceX-only fork** of `WhatsApp_Sale_Assistance`.
+A WhatsApp sales assistant for **eCommerceX**. Customers message the business on WhatsApp; the service greets them, answers product and pricing questions, and keeps the conversation moving toward a sale. Staff can review leads, follow up, and fill gaps when the assistant does not know an answer.
 
-Do **not** run this against the live eBitans WhatsApp bot. The original project stays at:
+The assistant replies in Bangla and presents itself as eCommerceX sales staff.
 
-`/Volumes/Video_ext/Projects/WhatsApp_Sale_Assistance`
+## What it does for customers
 
-## What this fork does
+- Greets the customer and introduces a named eCommerceX sales executive.
+- Answers questions about the platform, features, and pricing in short replies, with links to the website, admin intro video, and pricing page.
+- Describes the website service, including custom and theme-based stores and monthly, yearly, or one-time payment options.
+- Shares demo or reference links when a customer asks to see examples.
+- After a price question, sends a separate personalized yearly-plan offer.
+- Schedules a follow-up two hours later if the customer asked about price and did not reply.
+- If a question is unclear or unknown, tells the customer it will check and get back to them, and records the question for staff review.
+- When staff resolve that question, the answer is sent back to the customer and reused if the same question comes in again.
 
-- Greets the customer and introduces the sales agent as eCommerceX staff
-- Answers about/features/pricing in 1–2 lines with website, admin intro video, and pricing links
-- Sends a separate personalized offer after a price question
-- Follows up after 2 hours if the customer asked price and did not reply
-- Saves unknown questions to Learning Center (superadmin) instead of guessing
-- When you resolve a missing question, that answer is queued back to the customer and reused next time
+Incoming WhatsApp messages arrive through a gateway webhook. The service can also accept sales chat requests over HTTP for testing.
 
-## Setup
+## Operator tools
 
-Copy env values from your eCommerceX Laravel/admin stack (not the eBitans `.env`):
+The same Flask app serves a bundled admin dashboard. Authenticated staff can:
+
+- Review leads, conversation history, tags, and follow-up plans
+- Resolve unanswered questions in the Learning Center
+- Pause automated replies and take over a conversation
+- Run campaigns and inspect sales analytics
+
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| Language | Python |
+| Web framework | Flask |
+| Production server | Gunicorn |
+| Database | SQLite by default; PostgreSQL supported |
+| Messaging | WhatsApp gateway webhooks and outbound send APIs |
+| Optional language-model APIs | OpenAI, used for intent analysis, some reply generation, and voice-note transcription when an API key is configured |
+| Admin UI | Prebuilt static frontend served by Flask |
+| Tests | Python `unittest` |
+
+If an OpenAI API key is absent, the sales flow uses local analysis and prepared replies.
+
+## Repository layout
+
+```text
+app.py                 Flask app, WhatsApp webhooks, and chat routes
+bot/                   Sales logic, leads, follow-ups, Learning Center, and admin APIs
+bot/sales_v2/          Current eCommerceX sales conversation flow
+frontend_dist/         Built admin dashboard
+data/                  Training content
+tests/                 Automated tests
+requirements.txt       Python dependencies
+Procfile               Gunicorn start command
+.env.example           Environment variable template
+```
+
+## Local setup
 
 ```bash
 python3 -m venv venv
@@ -26,12 +64,18 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Required eCommerceX settings:
+Fill in `.env` with the values for your environment, then start the app:
 
-- `EBITANS_LARAVEL_API_BASE_URL` → eCommerceX Laravel origin (example: `https://unknown.ecommercex.store`)
-- `ECOMMERCEX_WEBSITE_URL` → `https://ecommercex.store`
-- `ECOMMERCEX_PRICING_URL` → `https://ecommercex.store/pricing`
-- `ECOMMERCEX_ADMIN_INTRO_VIDEO_URL` → dashboard intro video
-- `WHATSAPP_GATEWAY_*` → a **separate** gateway tenant from eBitans
+```bash
+python3 app.py
+```
 
-Point eCommerceX admin `WHATSAPP_BOT_API_URL` at this service, not the running eBitans bot.
+The process listens on the port set by `PORT` or the app port setting. For a production-style start, use the Gunicorn command in `Procfile`.
+
+SQLite is the default database. PostgreSQL can be used by configuring the database connection described in `POSTGRES_MIGRATION.md`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
