@@ -4,6 +4,8 @@ A WhatsApp sales assistant for **eCommerceX**. Customers message the business on
 
 The assistant replies in Bangla and presents itself as eCommerceX sales staff.
 
+**Status:** In development / in progress. This repository is the in-progress eCommerceX_sales project: a WhatsApp sales assistant connecting Python services with a Laravel API.
+
 ## What it does for customers
 
 - Greets the customer and introduces a named eCommerceX sales executive.
@@ -16,6 +18,17 @@ The assistant replies in Bangla and presents itself as eCommerceX sales staff.
 - When staff resolve that question, the answer is sent back to the customer and reused if the same question comes in again.
 
 Incoming WhatsApp messages arrive through a gateway webhook. The service can also accept sales chat requests over HTTP for testing.
+
+## Laravel API
+
+The Python sales service talks to a Laravel API that lives outside this repository. That connection is used for:
+
+- Admin dashboard login. The bundled frontend checks the Laravel session, and this Flask app exchanges a login code with the Laravel API before setting the admin session cookie.
+- Live subscription plans. Sales replies can load current packages from the Laravel plans endpoint, then fall back to the local package catalog if that request is unavailable.
+- Live client showcase links. Sales prompts can read showcase URLs from the Laravel API, with optional local fallbacks for development.
+- Sales reply-engine setting. When remote sync is enabled, the Python service can read the active reply engine from the Laravel API.
+
+The Laravel application itself is not included here. The Flask app and SQLite database can still run locally. The authenticated admin dashboard depends on a Laravel session.
 
 ## Operator tools
 
@@ -34,6 +47,7 @@ The same Flask app serves a bundled admin dashboard. Authenticated staff can:
 | Web framework | Flask |
 | Production server | Gunicorn |
 | Database | SQLite by default; PostgreSQL supported |
+| External API | Laravel API for admin auth, live plans, showcase links, and reply-engine sync |
 | Messaging | WhatsApp gateway webhooks and outbound send APIs |
 | Optional language-model APIs | OpenAI, used for intent analysis, some reply generation, and voice-note transcription when an API key is configured |
 | Admin UI | Prebuilt static frontend served by Flask |
@@ -73,6 +87,8 @@ python3 app.py
 The process listens on the port set by `PORT` or the app port setting. For a production-style start, use the Gunicorn command in `Procfile`.
 
 SQLite is the default database. PostgreSQL can be used by configuring the database connection described in `POSTGRES_MIGRATION.md`.
+
+To connect this service to the Laravel API, set the Laravel base URL in `.env`. A token is optional and is sent only when configured. If the Laravel base URL is empty, sales replies use the local package catalog and any configured showcase fallbacks.
 
 ## Tests
 
